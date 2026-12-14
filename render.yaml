@@ -1,0 +1,25 @@
+# Blueprint de despliegue para Render.com
+# Nota: En el plan gratuito de Render el disco local es efímero (SQLite se reinicia al redeploy).
+# Para persistencia permanente en Render o Vercel, conecta una base PostgreSQL en DATABASE_URL
+# y cambia `provider = "postgresql"` en prisma/schema.prisma.
+
+services:
+  - type: web
+    name: mostrador-whatsapp-agent
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run start:render
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        value: file:./dev.db
+      - key: SEED_ONLY_IF_EMPTY
+        value: "true"
+      - key: WHATSAPP_GRAPH_VERSION
+        value: v22.0
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false

@@ -1,0 +1,86 @@
+# Mostrador — Agente de WhatsApp para Tiendas (Multi-tienda SaaS)
+
+Plataforma web **multi-tienda** para conectar el catálogo real de cada negocio (productos, variantes, precios y stock) a **WhatsApp Cloud API (Meta)** y probar las respuestas del agente en tiempo real desde un simulador integrado.
+
+---
+
+## Capacidades principales
+
+- **Multi-tienda (SaaS):** cada tienda tiene su catálogo aislado, moneda (`ARS`, `USD`, `MXN`, `CLP`, `EUR`), horarios, política de envíos, medios de pago, tono del agente y webhook propio.
+- **Catálogo inteligente con herramientas reales:** el agente consulta en vivo `search_catalog`, `get_product_details`, `list_categories` y `get_store_info` en la base de datos de la tienda (sin inventar precios ni stock).
+- **Múltiples motores de IA + modo local:** compatible con **Google Gemini** (`@google/genai`), **OpenAI** (`openai`) y un **motor local determinístico** para probar sin API key. Puedes pegar tu API Key directamente desde la pestaña **Configuración** del panel o usar variables de entorno.
+- **Webhook oficial de Meta WhatsApp Cloud API:**
+  - Endpoint por tienda: `/api/webhooks/whatsapp/[storeSlug]`
+  - Verificación `GET` (`hub.verify_token` comparado en tiempo constante)
+  - Validación de firma `X-Hub-Signature-256` (`HMAC-SHA256` con `crypto.timingSafeEqual`)
+  - Idempotencia por `wamid` (`storeId_externalMessageId`) para evitar respuestas duplicadas.
+- **Simulador de WhatsApp integrado:** prueba consultas de clientes en vivo antes de conectar un número real.
+
+---
+
+## Inicio rápido en local
+
+### Linux / macOS
+```bash
+npm install
+cp .env.example .env
+npx prisma db push
+npm run db:seed
+npm run dev
+```
+
+### Windows (PowerShell)
+> Si PowerShell bloquea `npm.ps1`, usa `npm.cmd` y `npx.cmd`.
+```powershell
+npm.cmd install
+Copy-Item .env.example .env
+npx.cmd prisma db push
+npm.cmd run db:seed
+npm.cmd run dev
+```
+
+Abre `http://localhost:3000`. Verás dos tiendas de ejemplo precargadas (**Calzado Sur** y **Café Origen**). Puedes pegar tu clave de Gemini u OpenAI en **Configuración → Claves de API de IA**.
+
+---
+
+## Despliegue en producción (con Webhook real de WhatsApp)
+
+> **¿Por qué no GitHub Pages?** GitHub Pages solo sirve archivos estáticos y no puede ejecutar Node.js, Prisma ni recibir peticiones `POST` de webhooks de Meta. Para que el bot responda en WhatsApp necesitas un hosting con servidor Node.js.
+
+### Opción 1: Render (incluye `render.yaml`)
+1. Crea una cuenta en [Render](https://render.com) y conecta este repositorio.
+2. Elige **New → Blueprint** (detecta automáticamente `render.yaml`) o **Web Service**:
+   - **Build Command:** `npm install && npm run build`
+   - **Start Command:** `npm run start:render`
+3. *(Opcional)* Agrega `GEMINI_API_KEY` u `OPENAI_API_KEY` en **Environment**, o cárgala luego desde la pestaña **Configuración** de la web.
+4. Al finalizar tendrás una URL pública `https://tu-app.onrender.com` lista para pegar en Meta Developers.
+
+> **Nota sobre SQLite vs PostgreSQL:** en el plan gratuito de Render el disco local es efímero (si se reinicia el servicio, SQLite vuelve al seed inicial). Para persistencia permanente en Render o para desplegar en **Vercel**, conecta una base **PostgreSQL** en `DATABASE_URL` y cambia `provider = "postgresql"` en `prisma/schema.prisma`.
+
+### Opción 2: Vercel
+1. Conecta una base PostgreSQL (por ejemplo Neon o Supabase) y cambia `provider = "postgresql"` en `prisma/schema.prisma`.
+2. Importa este repositorio en [Vercel](https://vercel.com) y configura `DATABASE_URL` en las variables de entorno.
+3. Ejecuta `npx prisma db push` y `npm run db:seed` contra tu base de producción.
+
+---
+
+## Conectar WhatsApp Cloud API (Meta)
+
+1. En [Meta for Developers](https://developers.facebook.com/apps), crea una app de tipo **Negocios** y agrega el producto **WhatsApp**.
+2. En **Mostrador → WhatsApp Cloud API**, copia:
+   - **URL de Callback del Webhook:** `https://TU-DOMINIO/api/webhooks/whatsapp/<slug-de-tu-tienda>`
+   - **Verify Token:** generado automáticamente para tu tienda.
+3. En Meta → **WhatsApp → Configuración → Webhook**, pega ambos valores, verifica y **suscribe el campo `messages`**.
+4. Pega tu **Phone Number ID**, **Access Token** y **App Secret** en Mostrador y guarda.
+
+---
+
+## Verificación automatizada
+
+Con el servidor corriendo en `http://127.0.0.1:3000`:
+
+```bash
+npm run verify
+```
+
+Ejecuta `scripts/verify.ts` para comprobar redacción de secretos, aislamiento multi-tenant entre tiendas, simulador y verificación/firma/idempotencia del webhook.
