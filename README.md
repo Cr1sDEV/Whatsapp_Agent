@@ -2,6 +2,10 @@
 
 Plataforma web **multi-tienda** para conectar el catálogo real de cada negocio (productos, variantes, precios y stock) a **WhatsApp Cloud API (Meta)** y probar las respuestas del agente en tiempo real desde un simulador integrado.
 
+[Probar la demo](https://whatsapp-agent-olive-gamma.vercel.app/) · [Chat real en WhatsApp](portafolio/04-chat-real.png) · [Panel y simulador](portafolio/06-simulador.png)
+
+![Portada de Mostrador con su asistente 3D](portafolio/01-portada.png)
+
 ---
 
 ## Capacidades principales
@@ -39,7 +43,17 @@ npm.cmd run db:seed
 npm.cmd run dev
 ```
 
-Abre `http://localhost:3000`. Verás dos tiendas de ejemplo precargadas (**Calzado Sur** y **Café Origen**). Puedes pegar tu clave de Gemini u OpenAI en **Configuración → Claves de API de IA**.
+Abre `http://localhost:3000` para ver la portada interactiva. **Probar demo** consulta el catálogo de Calzado Sur con el motor local, sin guardar mensajes ni utilizar claves de IA. **Ver chat real** abre la captura original de WhatsApp. La animación de Three.js se puede pausar y tiene una versión estática para navegadores sin WebGL o con movimiento reducido.
+
+Entra a `http://localhost:3000/panel` para administrar **Calzado Sur** y **Café Origen**. Pulsa el nombre de un producto para desplegar sus variantes, precios y stock. Puedes configurar Gemini u OpenAI en **Configuración → Claves de API de IA**.
+
+## Acceso de administrador
+
+La portada y la demo de Calzado Sur son públicas. El panel y las rutas de tiendas requieren una sesión de administrador. La sesión dura ocho horas. **Cerrar sesión** la revoca en el servidor.
+
+Para configurar una instalación propia, ejecuta `node scripts/admin-key.mjs` una sola vez. El script guarda la clave aleatoria en `~/.mostrador/clave-panel.txt` y muestra la línea `ADMIN_KEY_SHA256`. Copia esa línea en `.env.local` o en el entorno del servidor. Reinicia el servidor y utiliza la clave del archivo en `/acceso`. Nunca subas la clave privada al repositorio.
+
+La huella de `src/lib/admin/owner.json` se utiliza exclusivamente para el dominio original de producción en Vercel. `ADMIN_KEY_SHA256` tiene prioridad y permite cambiar la clave sin modificar código. Sin una huella configurada para el entorno, el panel permanece cerrado. El webhook de WhatsApp requiere el **App Secret** de Meta para procesar mensajes firmados.
 
 ---
 
@@ -76,7 +90,7 @@ El proyecto detecta automáticamente si hay credenciales de Firebase configurada
 ## Conectar WhatsApp Cloud API (Meta)
 
 1. En [Meta for Developers](https://developers.facebook.com/apps), crea una app de tipo **Negocios** y agrega el producto **WhatsApp**.
-2. En **Mostrador → WhatsApp Cloud API**, copia:
+2. En **Abrir panel → WhatsApp**, copia:
    - **URL de Callback del Webhook:** `https://TU-DOMINIO/api/webhooks/whatsapp/<slug-de-tu-tienda>`
    - **Verify Token:** generado automáticamente para tu tienda.
 3. En Meta → **WhatsApp → Configuración → Webhook**, pega ambos valores, verifica y **suscribe el campo `messages`**.
@@ -86,7 +100,7 @@ El proyecto detecta automáticamente si hay credenciales de Firebase configurada
 
 ## Verificación automatizada
 
-Con el servidor corriendo en `http://127.0.0.1:3000`:
+Usa un servidor local con una base de pruebas independiente y las dos tiendas de ejemplo. Define `VERIFY_ADMIN_KEY` con la clave de prueba y, si el servidor usa otro puerto, indica su URL en `VERIFY_BASE_URL`. El verificador modifica temporalmente productos, credenciales y conversaciones de prueba.
 
 ```bash
 npm run verify

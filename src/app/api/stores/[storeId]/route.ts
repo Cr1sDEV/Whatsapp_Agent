@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin/session";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import type { UpdateStoreInput } from "@/lib/db/types";
@@ -6,7 +7,9 @@ import { serializeStore } from "@/lib/redaction";
 
 type RouteContext = { params: Promise<{ storeId: string }> };
 
-export async function GET(_request: Request, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   try {
     const { storeId } = await context.params;
     const store = await getDb().getStoreById(storeId);
@@ -29,6 +32,8 @@ export async function GET(_request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   try {
     const { storeId } = await context.params;
     const db = getDb();
@@ -132,7 +137,9 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 }
 
-export async function DELETE(_request: Request, context: RouteContext) {
+export async function DELETE(request: Request, context: RouteContext) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   try {
     const { storeId } = await context.params;
     const deleted = await getDb().deleteStore(storeId);

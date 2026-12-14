@@ -4,22 +4,22 @@ import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
-  weight: ["600", "700"],
+  weight: "variable",
   variable: "--font-display",
   display: "swap",
 });
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: "variable",
   variable: "--font-sans",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Mostrador — Asistentes de WhatsApp para tiendas",
+  title: "Mostrador | Agente de IA para WhatsApp",
   description:
-    "Plataforma multi-tienda para conectar catálogos reales de productos, talles y stock a WhatsApp Cloud API y probar el agente en vivo.",
+    "Prueba el agente de ventas de Mostrador y descubre cómo responde preguntas sobre precios, tallas y stock con el catálogo de cada tienda.",
 };
 
 export default function RootLayout({

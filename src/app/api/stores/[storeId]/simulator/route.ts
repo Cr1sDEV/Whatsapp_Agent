@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin/session";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import type { MessageRecord } from "@/lib/db/types";
@@ -30,7 +31,9 @@ function serializeMessage(m: MessageRecord) {
   };
 }
 
-export async function GET(_request: Request, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   try {
     const { storeId } = await context.params;
     const db = getDb();
@@ -62,6 +65,8 @@ export async function GET(_request: Request, context: RouteContext) {
 }
 
 export async function POST(request: Request, context: RouteContext) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   const startedAt = Date.now();
   try {
     const { storeId } = await context.params;
@@ -142,7 +147,9 @@ export async function POST(request: Request, context: RouteContext) {
   }
 }
 
-export async function DELETE(_request: Request, context: RouteContext) {
+export async function DELETE(request: Request, context: RouteContext) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   try {
     const { storeId } = await context.params;
     await getDb().clearConversationMessages(

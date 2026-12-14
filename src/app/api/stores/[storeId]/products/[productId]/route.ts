@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin/session";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { DuplicateSkuError } from "@/lib/db/types";
@@ -8,6 +9,8 @@ type RouteContext = {
 };
 
 export async function PATCH(request: Request, context: RouteContext) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   try {
     const { storeId, productId } = await context.params;
     const body = await request.json().catch(() => null);
@@ -104,7 +107,9 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 }
 
-export async function DELETE(_request: Request, context: RouteContext) {
+export async function DELETE(request: Request, context: RouteContext) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   try {
     const { storeId, productId } = await context.params;
     const deleted = await getDb().deleteProduct(storeId, productId);

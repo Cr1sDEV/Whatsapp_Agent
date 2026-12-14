@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MessageSquare, Package, Settings, Webhook } from "lucide-react";
+import { Boxes, Layers, MessageSquare, Package, Settings, Webhook } from "lucide-react";
+import { Brand } from "@/components/Brand";
+import { Logout } from "@/components/Logout";
 import type {
   ProductItem,
   ProvidersConfigured,
@@ -29,7 +31,7 @@ type MobileView = "stores" | "workspace" | "simulator";
 const TABS: Array<{ id: WorkspaceTab; label: string }> = [
   { id: "catalog", label: "Catálogo" },
   { id: "settings", label: "Configuración" },
-  { id: "whatsapp", label: "WhatsApp Cloud API" },
+  { id: "whatsapp", label: "WhatsApp" },
 ];
 
 export function MostradorApp({
@@ -54,31 +56,37 @@ export function MostradorApp({
   const [storeDialogOpen, setStoreDialogOpen] = useState(false);
 
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const firstRenderRef = useRef(true);
+  const currentCatalog = useRef(activeStoreId);
 
   const activeStore = stores.find((s) => s.id === activeStoreId) ?? null;
 
+  useEffect(() => {
+    const checkRestore = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("pageshow", checkRestore);
+    return () => window.removeEventListener("pageshow", checkRestore);
+  }, []);
+
   const fetchProducts = useCallback(async (storeId: string) => {
+    if (storeId !== currentCatalog.current) return;
     setLoadingProducts(true);
     try {
       const res = await fetch(`/api/stores/${storeId}/products`);
       if (!res.ok) return;
       const data = (await res.json()) as { products: ProductItem[] };
-      setProducts(data.products);
+      if (storeId === currentCatalog.current) setProducts(data.products);
     } finally {
-      setLoadingProducts(false);
+      if (storeId === currentCatalog.current) setLoadingProducts(false);
     }
   }, []);
 
   useEffect(() => {
-    if (firstRenderRef.current) {
-      firstRenderRef.current = false;
-      return;
-    }
+    if (currentCatalog.current === activeStoreId) return;
+    currentCatalog.current = activeStoreId;
+    setProducts([]);
     if (activeStoreId) {
       void fetchProducts(activeStoreId);
-    } else {
-      setProducts([]);
     }
   }, [activeStoreId, fetchProducts]);
 
@@ -201,6 +209,7 @@ export function MostradorApp({
       </a>
 
       <div className="mobile-view-bar" role="navigation" aria-label="Vistas móviles">
+        <Brand />
         <button
           type="button"
           className="mobile-view-btn"
@@ -221,10 +230,12 @@ export function MostradorApp({
           type="button"
           className="mobile-view-btn"
           aria-pressed={mobileView === "simulator"}
+          disabled={!activeStore}
           onClick={() => setMobileView("simulator")}
         >
           Simulador
         </button>
+        <Logout />
       </div>
 
       <div className="app-shell">
@@ -262,13 +273,16 @@ export function MostradorApp({
 
                   <div className="workspace-stats">
                     <span className="stat-chip tabular">
+                      <Package size={16} aria-hidden />
                       <strong>{products.length}</strong> productos
                     </span>
                     <span className="stat-chip tabular">
+                      <Layers size={16} aria-hidden />
                       <strong>{totalVariants}</strong> variantes
                     </span>
                     <span className="stat-chip tabular">
-                      <strong>{totalUnits}</strong> unidades en stock
+                      <Boxes size={16} aria-hidden />
+                      <strong>{totalUnits}</strong> en stock
                     </span>
                   </div>
                 </div>
@@ -319,6 +333,7 @@ export function MostradorApp({
                 >
                   {activeTab === "catalog" && (
                     <CatalogPanel
+                      key={activeStore.id}
                       store={activeStore}
                       products={products}
                       loading={loadingProducts}
@@ -386,6 +401,7 @@ export function MostradorApp({
 
         {activeStore && (
           <WhatsAppSimulator
+            key={activeStore.id}
             store={activeStore}
             products={products}
             mobileHidden={mobileView !== "simulator"}

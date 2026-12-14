@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ChevronDown, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import type { ProductItem, StoreItem } from "@/types/mostrador";
 import { formatMoney } from "@/lib/client-format";
 
@@ -22,6 +22,7 @@ export function CatalogPanel({
   onEditProduct,
   onDeleteProduct,
 }: CatalogPanelProps) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [stockFilter, setStockFilter] = useState<"all" | "in" | "out">("all");
@@ -79,7 +80,7 @@ export function CatalogPanel({
               id="catalog-search"
               type="search"
               className="input"
-              placeholder="Buscar producto o SKU..."
+              placeholder="Buscar producto o SKU"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -94,7 +95,7 @@ export function CatalogPanel({
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
           >
-            <option value="">Todas las categorías</option>
+            <option value="">Categoría</option>
             {categories.map((cat) => (
               <option key={cat} value={cat}>
                 {cat}
@@ -114,14 +115,14 @@ export function CatalogPanel({
             }
           >
             <option value="all">Todo el stock</option>
-            <option value="in">Con stock disponible</option>
+            <option value="in">Con stock</option>
             <option value="out">Sin stock</option>
           </select>
         </div>
 
-        <button type="button" className="btn btn-primary" onClick={onAddProduct}>
+        <button type="button" className="btn btn-primary" aria-label="Agregar producto" onClick={onAddProduct}>
           <Plus size={16} aria-hidden="true" />
-          Agregar producto
+          Producto
         </button>
       </div>
 
@@ -143,126 +144,90 @@ export function CatalogPanel({
           </p>
         </div>
       ) : (
-        <div
-          tabIndex={0}
-          role="region"
-          aria-labelledby="catalog-table-caption"
-          className="table-wrapper"
-        >
+        <div role="region" aria-label={`Catálogo de ${store.name}`} className="table-wrapper">
           <table className="catalog-table">
-            <caption id="catalog-table-caption" className="visually-hidden">
-              Catálogo de productos y variantes de {store.name}
-            </caption>
             <thead>
               <tr>
                 <th scope="col">Producto</th>
-                <th scope="col">Categoría</th>
-                <th scope="col">Variantes y stock</th>
+                <th scope="col">Variantes</th>
                 <th scope="col">Precio base</th>
-                <th scope="col">Acciones</th>
+                <th scope="col">Stock</th>
+                <th scope="col" className="actions">Acciones</th>
               </tr>
             </thead>
-            <tbody>
-              {filteredProducts.map((product) => {
-                const isConfirming = confirmDeleteId === product.id;
-                return (
-                  <tr key={product.id}>
+            {filteredProducts.map(product => {
+              const open = expandedId === product.id;
+              const units = product.variants.reduce((total, v) => total + v.stock, 0);
+              const detailId = "variants-" + product.id;
+              const toggle = () => setExpandedId(open ? null : product.id);
+              return (
+                <tbody key={product.id}>
+                  <tr>
                     <th scope="row">
-                      <div>{product.name}</div>
-                      {product.description && (
-                        <p className="product-desc-cell">
-                          {product.description}
-                        </p>
-                      )}
+                      <button className="product-name" type="button" onClick={toggle}
+                        aria-expanded={open} aria-controls={detailId}>
+                        <ChevronDown size={16} aria-hidden />
+                        <span>{product.name}<small>{product.category}</small></span>
+                      </button>
                     </th>
-                    <td>
-                      <span className="category-tag">{product.category}</span>
+                    <td className="variant-count tabular">{product.variants.length}</td>
+                    <td className="product-price tabular">
+                      {formatMoney(product.basePriceCents, store.locale, store.currency)}
                     </td>
-                    <td>
-                      <div className="variant-list">
-                        {product.variants.map((v) => {
-                          const badgeClass =
-                            v.stock === 0
-                              ? "stock-badge stock-out"
-                              : v.stock <= 2
-                                ? "stock-badge stock-low"
-                                : "stock-badge stock-ok";
-                          return (
-                            <div key={v.sku} className="variant-row">
-                              <span className="sku-code">{v.sku}</span>
-                              <span>{v.label}</span>
-                              <span className="tabular" style={{ fontWeight: 600 }}>
-                                {formatMoney(
-                                  v.priceCents,
-                                  store.locale,
-                                  store.currency,
-                                )}
-                              </span>
-                              <span className={`${badgeClass} tabular`}>
-                                {v.stock === 0 ? "Agotado" : `${v.stock} u.`}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </td>
-                    <td className="tabular" style={{ fontWeight: 600, whiteSpace: "nowrap" }}>
-                      {formatMoney(
-                        product.basePriceCents,
-                        store.locale,
-                        store.currency,
-                      )}
-                    </td>
-                    <td>
-                      {isConfirming ? (
-                        <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
-                          <button
-                            type="button"
-                            className="btn btn-danger-ghost"
+                    <td><StockBadge count={units} /></td>
+                    <td className="actions">
+                      {confirmDeleteId === product.id ? (
+                        <>
+                          <button type="button" className="btn btn-danger-ghost"
                             disabled={deletingId === product.id}
-                            onClick={() => handleConfirmDelete(product)}
-                          >
-                            {deletingId === product.id
-                              ? "Eliminando..."
-                              : "Confirmar"}
+                            onClick={() => handleConfirmDelete(product)}>
+                            {deletingId === product.id ? "Eliminando…" : "Confirmar"}
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost"
-                            onClick={() => setConfirmDeleteId(null)}
-                          >
-                            Cancelar
-                          </button>
-                        </div>
+                          <button type="button" className="btn btn-ghost"
+                            onClick={() => setConfirmDeleteId(null)}>Cancelar</button>
+                        </>
                       ) : (
-                        <div style={{ display: "flex", gap: "0.25rem" }}>
-                          <button
-                            type="button"
-                            className="btn btn-ghost"
-                            aria-label={`Editar ${product.name}`}
-                            onClick={() => onEditProduct(product)}
-                          >
-                            <Pencil size={15} aria-hidden="true" />
-                            Editar
+                        <>
+                          <button type="button" className="btn btn-ghost"
+                            onClick={() => onEditProduct(product)} aria-label={`Editar ${product.name}`}>
+                            <Pencil size={16} aria-hidden />
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-danger-ghost"
-                            aria-label={`Eliminar ${product.name}`}
-                            onClick={() => setConfirmDeleteId(product.id)}
-                          >
-                            <Trash2 size={15} aria-hidden="true" />
+                          <button type="button" className="btn btn-danger-ghost"
+                            onClick={() => setConfirmDeleteId(product.id)} aria-label={`Eliminar ${product.name}`}>
+                            <Trash2 size={16} aria-hidden />
                           </button>
-                        </div>
+                        </>
                       )}
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
+                  <tr className="product-details" id={detailId} hidden={!open}>
+                    <td colSpan={5}>
+                      {product.description && <p>{product.description}</p>}
+                      {product.variants.map(v => (
+                        <div className="variant-row" key={v.sku}>
+                          <span className="sku-code">{v.sku}</span>
+                          <span>{v.label}</span>
+                          <strong className="tabular">{formatMoney(v.priceCents, store.locale, store.currency)}</strong>
+                          <StockBadge count={v.stock} />
+                        </div>
+                      ))}
+                    </td>
+                  </tr>
+                </tbody>
+              );
+            })}
           </table>
         </div>
       )}
     </div>
+  );
+}
+
+function StockBadge({ count }: { count: number }) {
+  const tone = count === 0 ? "out" : count <= 2 ? "low" : "ok";
+  return (
+    <span className={`stock-badge stock-${tone} tabular`}>
+      {count === 0 ? "Agotado" : count + " u."}
+    </span>
   );
 }

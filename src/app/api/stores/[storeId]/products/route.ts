@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin/session";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { DuplicateSkuError, type ProductRecord } from "@/lib/db/types";
@@ -32,6 +33,8 @@ function serializeProduct(product: ProductRecord) {
 }
 
 export async function GET(request: Request, context: RouteContext) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   try {
     const { storeId } = await context.params;
     const db = getDb();
@@ -89,6 +92,8 @@ export async function GET(request: Request, context: RouteContext) {
 }
 
 export async function POST(request: Request, context: RouteContext) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   try {
     const { storeId } = await context.params;
     const db = getDb();

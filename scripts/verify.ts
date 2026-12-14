@@ -4,6 +4,15 @@ import { getDb } from "../src/lib/db";
 
 const BASE_URL = process.env.VERIFY_BASE_URL || "http://127.0.0.1:3000";
 const db = getDb();
+const origin = new URL(BASE_URL).origin;
+let cookie = "";
+
+async function adminFetch(url: string, options: RequestInit = {}) {
+  const headers = new Headers(options.headers);
+  headers.set("origin", origin);
+  headers.set("cookie", cookie);
+  return fetch(url, { ...options, headers, redirect: "error" });
+}
 
 function signBody(rawBody: string, secret: string): string {
   return `sha256=${crypto
@@ -15,8 +24,28 @@ function signBody(rawBody: string, secret: string): string {
 async function main() {
   console.log(`Ejecutando verificación integral contra ${BASE_URL}...`);
 
+  const adminKey = process.env.VERIFY_ADMIN_KEY;
+  assert.ok(adminKey, "Define VERIFY_ADMIN_KEY con la clave del entorno de prueba.");
+  assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(new URL(BASE_URL).hostname),
+    "La verificación que modifica productos y credenciales solo admite un servidor local de prueba.");
+  const anonymous = await fetch(`${BASE_URL}/api/stores`);
+  assert.equal(anonymous.status, 401);
+  const login = await fetch(`${BASE_URL}/api/session`, {
+    method: "POST", redirect: "error",
+    headers: { origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ key: adminKey }),
+  });
+  assert.equal(login.status, 204);
+  cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+  assert.ok(cookie);
+  const invalidOrigin = await fetch(`${BASE_URL}/api/session`, {
+    method: "DELETE", headers: { origin: "https://example.invalid", cookie },
+  });
+  assert.equal(invalidOrigin.status, 403);
+  console.log("✔ 0. Acceso privado y validación de origen verificados.");
+
   // 1. GET /api/stores y verificación de redacción de secretos
-  const storesRes = await fetch(`${BASE_URL}/api/stores`);
+  const storesRes = await adminFetch(`${BASE_URL}/api/stores`);
   assert.equal(storesRes.status, 200, "GET /api/stores debe devolver 200");
   const storesJson = (await storesRes.json()) as {
     stores: Array<Record<string, unknown>>;
@@ -57,7 +86,7 @@ async function main() {
 
   // 1b. Verificar guardado y redacción de geminiApiKey desde el endpoint PATCH
   const fakeAiKey = "AIzaTestMostradorSecret1234";
-  const saveKeyRes = await fetch(`${BASE_URL}/api/stores/${storeAId}`, {
+  const saveKeyRes = await adminFetch(`${BASE_URL}/api/stores/${storeAId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ geminiApiKey: fakeAiKey }),
@@ -70,7 +99,7 @@ async function main() {
   assert.equal(saveKeyJson.store.hasGeminiApiKey, true);
   assert.equal(saveKeyJson.store.geminiApiKeyPreview, "••••1234");
 
-  await fetch(`${BASE_URL}/api/stores/${storeAId}`, {
+  await adminFetch(`${BASE_URL}/api/stores/${storeAId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ clearGeminiApiKey: true }),
@@ -79,7 +108,7 @@ async function main() {
 
   // 2. Crear producto temporal en tienda A y verificar aislamiento multi-tenant
   const testSku = `TST-${Date.now()}`;
-  const createProdRes = await fetch(`${BASE_URL}/api/stores/${storeAId}/products`, {
+  const createProdRes = await adminFetch(`${BASE_URL}/api/stores/${storeAId}/products`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -105,7 +134,7 @@ async function main() {
   const testProductId = createdProd.product.id;
 
   // Intentar PATCH y DELETE del producto de tienda A desde la ruta de tienda B (OWASP API1)
-  const crossPatch = await fetch(
+  const crossPatch = await adminFetch(
     `${BASE_URL}/api/stores/${storeBId}/products/${testProductId}`,
     {
       method: "PATCH",
@@ -115,14 +144,14 @@ async function main() {
   );
   assert.equal(crossPatch.status, 404, "PATCH cross-tenant debe devolver 404");
 
-  const crossDelete = await fetch(
+  const crossDelete = await adminFetch(
     `${BASE_URL}/api/stores/${storeBId}/products/${testProductId}`,
     { method: "DELETE" },
   );
   assert.equal(crossDelete.status, 404, "DELETE cross-tenant debe devolver 404");
 
   // Verificar que el producto sigue intacto en tienda A
-  const listARes = await fetch(`${BASE_URL}/api/stores/${storeAId}/products?q=${testSku}`);
+  const listARes = await adminFetch(`${BASE_URL}/api/stores/${storeAId}/products?q=${testSku}`);
   assert.equal(listARes.status, 200);
   const listAJson = (await listARes.json()) as {
     products: Array<{ id: string; name: string }>;
@@ -132,7 +161,7 @@ async function main() {
   console.log("✔ 2. CRUD de productos y aislamiento multi-tenant (OWASP API1) verificados.");
 
   // 3. Prueba del agente en el simulador
-  const simRes = await fetch(`${BASE_URL}/api/stores/${storeAId}/simulator`, {
+  const simRes = await adminFetch(`${BASE_URL}/api/stores/${storeAId}/simulator`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -173,7 +202,7 @@ async function main() {
 
   // Configurar App Secret temporal para probar firma HMAC-SHA256
   const tempSecret = "verify_secret_mostrador_12345";
-  const patchSecretRes = await fetch(`${BASE_URL}/api/stores/${storeAId}`, {
+  const patchSecretRes = await adminFetch(`${BASE_URL}/api/stores/${storeAId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ whatsappAppSecret: tempSecret }),
@@ -275,19 +304,22 @@ async function main() {
   console.log("✔ 4. Webhook WhatsApp (verify token, HMAC-SHA256 e idempotencia wamid) verificado.");
 
   // 5. Limpieza de datos temporales de prueba
-  await fetch(`${BASE_URL}/api/stores/${storeAId}/products/${testProductId}`, {
+  await adminFetch(`${BASE_URL}/api/stores/${storeAId}/products/${testProductId}`, {
     method: "DELETE",
   });
-  await fetch(`${BASE_URL}/api/stores/${storeAId}`, {
+  await adminFetch(`${BASE_URL}/api/stores/${storeAId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ clearWhatsappAppSecret: true }),
   });
-  await fetch(`${BASE_URL}/api/stores/${storeAId}/simulator`, {
+  await adminFetch(`${BASE_URL}/api/stores/${storeAId}/simulator`, {
     method: "DELETE",
   });
   await db.deleteConversationByPhone(storeAId, testPhone, "whatsapp");
-  console.log("✔ 5. Limpieza completada. Todas las comprobaciones pasaron.");
+  const logout = await adminFetch(`${BASE_URL}/api/session`, { method: "DELETE" });
+  assert.equal(logout.status, 204);
+  assert.equal((await adminFetch(`${BASE_URL}/api/stores`)).status, 401);
+  console.log("✔ 5. Limpieza y revocación de la sesión verificadas.");
 }
 
 main().catch((err) => {

@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin/session";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { DuplicateSlugError } from "@/lib/db/types";
@@ -5,7 +6,9 @@ import { createStoreSchema } from "@/lib/validation";
 import { generateVerifyToken, slugify } from "@/lib/format";
 import { serializeStore } from "@/lib/redaction";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   try {
     const db = getDb();
     const stores = await db.listStores();
@@ -29,6 +32,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   try {
     const body = await request.json().catch(() => null);
     if (!body) {

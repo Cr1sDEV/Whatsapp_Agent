@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { RotateCcw, Send } from "lucide-react";
 import type { ProductItem, SimulatorMessage, StoreItem } from "@/types/mostrador";
 import { formatTimeShort } from "@/lib/client-format";
@@ -59,7 +60,7 @@ export function WhatsAppSimulator({
     if (el) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [messages, sending]);
+  }, [messages, sending, mobileHidden]);
 
   const suggestions = (() => {
     const first = products[0];
@@ -125,7 +126,8 @@ export function WhatsAppSimulator({
   async function handleReset() {
     setErrorMsg(null);
     try {
-      await fetch(`/api/stores/${store.id}/simulator`, { method: "DELETE" });
+      const res = await fetch(`/api/stores/${store.id}/simulator`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
       setMessages([]);
       setLiveAnnouncement(`Conversación reiniciada para ${store.name}`);
     } catch {
@@ -146,7 +148,7 @@ export function WhatsAppSimulator({
           <div style={{ minWidth: 0 }}>
             <div className="wa-title">{store.name}</div>
             <div className="wa-status">
-              {sending ? "Escribiendo respuesta..." : "Simulador WhatsApp en vivo"}
+              {sending ? "Escribiendo respuesta…" : "Simulador de WhatsApp"}
             </div>
           </div>
         </div>
@@ -154,6 +156,7 @@ export function WhatsAppSimulator({
           type="button"
           className="btn btn-rail-ghost"
           aria-label="Reiniciar chat del simulador"
+          disabled={loadingHistory || sending}
           onClick={handleReset}
         >
           <RotateCcw size={15} aria-hidden="true" />
@@ -170,11 +173,10 @@ export function WhatsAppSimulator({
           <div className="wa-empty">Cargando conversación...</div>
         ) : messages.length === 0 ? (
           <div className="wa-empty">
-            <p style={{ fontWeight: 600, color: "var(--ink-primary)", marginBottom: "0.35rem" }}>
-              Prueba el agente de {store.name}
-            </p>
+            <Image src="/mostrador-3d.webp" alt="" width={158} height={133} unoptimized />
+            <h2>Prueba tu agente</h2>
             <p>
-              Escribe como si fueras un cliente por WhatsApp o toca una consulta sugerida. El asistente consulta en vivo las variantes, precios y stock de esta tienda.
+              Pregunta por un producto de {store.name} o elige una consulta sugerida.
             </p>
           </div>
         ) : (
@@ -185,7 +187,9 @@ export function WhatsAppSimulator({
                 msg.role === "user" ? "wa-bubble-user" : "wa-bubble-agent"
               }`}
             >
-              <div>{msg.content}</div>
+              <div>{msg.role === "assistant"
+                ? msg.content.split(/\*{1,2}([^*\n]+)\*{1,2}/).map((str, i) => i % 2 ? <strong key={i}>{str}</strong> : str)
+                : msg.content}</div>
               <div className="wa-bubble-meta">
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem" }}>
                   {msg.toolsUsed.map((tool) => (
@@ -216,7 +220,7 @@ export function WhatsAppSimulator({
             key={text}
             type="button"
             className="wa-chip"
-            disabled={sending}
+            disabled={sending || loadingHistory}
             onClick={() => void sendMessage(text)}
           >
             {text}
@@ -240,14 +244,14 @@ export function WhatsAppSimulator({
           placeholder={`Escribe a ${store.name}...`}
           value={draft}
           maxLength={1500}
-          disabled={sending}
+          disabled={sending || loadingHistory}
           onChange={(e) => setDraft(e.target.value)}
         />
         <button
           type="submit"
           className="wa-send-btn"
           aria-label="Enviar mensaje al simulador"
-          disabled={sending || !draft.trim()}
+          disabled={sending || loadingHistory || !draft.trim()}
         >
           <Send size={16} aria-hidden="true" />
         </button>

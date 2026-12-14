@@ -1,6 +1,8 @@
 "use client";
 
-import { Plus, Store as StoreIcon } from "lucide-react";
+import { Plus, Database, Store as StoreIcon } from "lucide-react";
+import { Brand } from "@/components/Brand";
+import { Logout } from "@/components/Logout";
 import type {
   ProvidersConfigured,
   StorageBackend,
@@ -47,18 +49,10 @@ export function StoreRail({
       aria-label="Tiendas registradas"
       className={`store-rail ${mobileHidden ? "is-hidden-mobile" : ""}`}
     >
-      <div className="brand-mark">
-        <div className="brand-badge" aria-hidden="true">
-          <StoreIcon size={18} />
-        </div>
-        <div>
-          <div className="brand-title">Mostrador</div>
-          <div className="brand-subtitle">Agentes WhatsApp para tiendas</div>
-        </div>
-      </div>
+      <Brand />
 
       <div className="rail-section-header">
-        <span>Tiendas ({stores.length})</span>
+        <StoreIcon size={17} aria-hidden /> Mis tiendas ({stores.length})
       </div>
 
       <nav aria-label="Selector de tiendas">
@@ -100,14 +94,14 @@ export function StoreRail({
       </button>
 
       <div className="rail-footer">
-        <div>Motores de IA detectados:</div>
+        <div className="rail-section-header"><Database size={16} aria-hidden /> Conexiones</div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
           <span className="provider-pill">
             {storageBackend === "firestore"
               ? "Base: Cloud Firestore"
               : "Base: SQLite local"}
           </span>
-          <span className="provider-pill">Catálogo local activo</span>
+          <span className="provider-pill">Motor local</span>
           {(providersConfigured.gemini ||
             stores.some((s) => s.hasGeminiApiKey)) && (
             <span className="provider-pill">Gemini API</span>
@@ -117,6 +111,7 @@ export function StoreRail({
             <span className="provider-pill">OpenAI API</span>
           )}
         </div>
+        <Logout />
       </div>
     </aside>
   );

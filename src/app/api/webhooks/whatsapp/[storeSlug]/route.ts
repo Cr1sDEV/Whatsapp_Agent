@@ -56,19 +56,13 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "Tienda no encontrada" }, { status: 404 });
     }
 
-    if (store.whatsappAppSecret) {
-      const signature = request.headers.get("x-hub-signature-256");
-      const valid = verifyWebhookSignature(
-        rawBody,
-        signature,
-        store.whatsappAppSecret,
+    const signature = request.headers.get("x-hub-signature-256");
+    if (!store.whatsappAppSecret ||
+        !verifyWebhookSignature(rawBody, signature, store.whatsappAppSecret)) {
+      return NextResponse.json(
+        { error: "Firma de webhook inválida" },
+        { status: 401 },
       );
-      if (!valid) {
-        return NextResponse.json(
-          { error: "Firma de webhook inválida" },
-          { status: 401 },
-        );
-      }
     }
 
     let payload: unknown;

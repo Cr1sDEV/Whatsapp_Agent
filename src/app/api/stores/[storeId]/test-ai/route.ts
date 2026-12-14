@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin/session";
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import OpenAI from "openai";
@@ -26,6 +27,8 @@ function sanitizeProviderError(raw: string, secrets: string[]): string {
 }
 
 export async function POST(request: Request, context: RouteContext) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   const startedAt = Date.now();
   try {
     const { storeId } = await context.params;
