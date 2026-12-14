@@ -1,11 +1,16 @@
 "use client";
 
 import { Plus, Store as StoreIcon } from "lucide-react";
-import type { ProvidersConfigured, StoreItem } from "@/types/mostrador";
+import type {
+  ProvidersConfigured,
+  StorageBackend,
+  StoreItem,
+} from "@/types/mostrador";
 
 interface StoreRailProps {
   stores: StoreItem[];
   activeStoreId: string | null;
+  storageBackend: StorageBackend;
   providersConfigured: ProvidersConfigured;
   onSelectStore: (storeId: string) => void;
   onOpenNewStore: () => void;
@@ -31,6 +36,7 @@ function resolveProviderBadge(
 export function StoreRail({
   stores,
   activeStoreId,
+  storageBackend,
   providersConfigured,
   onSelectStore,
   onOpenNewStore,
@@ -96,6 +102,11 @@ export function StoreRail({
       <div className="rail-footer">
         <div>Motores de IA detectados:</div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+          <span className="provider-pill">
+            {storageBackend === "firestore"
+              ? "Base: Cloud Firestore"
+              : "Base: SQLite local"}
+          </span>
           <span className="provider-pill">Catálogo local activo</span>
           {(providersConfigured.gemini ||
             stores.some((s) => s.hasGeminiApiKey)) && (

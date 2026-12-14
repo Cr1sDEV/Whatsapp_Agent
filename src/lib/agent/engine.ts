@@ -1,6 +1,6 @@
 import { GoogleGenAI, Type, type FunctionDeclaration } from "@google/genai";
 import OpenAI from "openai";
-import type { Store } from "@prisma/client";
+import type { StoreRecord } from "@/lib/db/types";
 import {
   getProductDetails,
   getStoreInfo,
@@ -20,7 +20,7 @@ export interface AgentReplyResult {
   toolsUsed: string[];
 }
 
-function buildSystemPrompt(store: Store): string {
+function buildSystemPrompt(store: StoreRecord): string {
   return [
     `Eres el asistente oficial de WhatsApp de la tienda "${store.name}".`,
     store.description ? `Descripción de la tienda: ${store.description}` : "",
@@ -69,15 +69,15 @@ async function executeStoreTool(
   }
 }
 
-export function getEffectiveGeminiKey(store: Store): string {
+export function getEffectiveGeminiKey(store: StoreRecord): string {
   return store.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim() || "";
 }
 
-export function getEffectiveOpenAiKey(store: Store): string {
+export function getEffectiveOpenAiKey(store: StoreRecord): string {
   return store.openaiApiKey?.trim() || process.env.OPENAI_API_KEY?.trim() || "";
 }
 
-function resolveProviderOrder(store: Store): Array<"gemini" | "openai" | "local"> {
+function resolveProviderOrder(store: StoreRecord): Array<"gemini" | "openai" | "local"> {
   const hasGemini = Boolean(getEffectiveGeminiKey(store));
   const hasOpenAI = Boolean(getEffectiveOpenAiKey(store));
 
@@ -160,7 +160,7 @@ const geminiToolDeclarations: FunctionDeclaration[] = [
 ];
 
 async function runGeminiAgent(
-  store: Store,
+  store: StoreRecord,
   history: ConversationTurn[],
   userMessage: string,
 ): Promise<{ reply: string; toolsUsed: string[] }> {
@@ -291,7 +291,7 @@ const openAiTools: OpenAI.Chat.Completions.ChatCompletionTool[] = [
 ];
 
 async function runOpenAiAgent(
-  store: Store,
+  store: StoreRecord,
   history: ConversationTurn[],
   userMessage: string,
 ): Promise<{ reply: string; toolsUsed: string[] }> {
@@ -414,7 +414,7 @@ const STOPWORDS = new Set([
 ]);
 
 async function runLocalCatalogAgent(
-  store: Store,
+  store: StoreRecord,
   userMessage: string,
 ): Promise<{ reply: string; toolsUsed: string[] }> {
   const norm = normalizeText(userMessage);
@@ -584,7 +584,7 @@ async function runLocalCatalogAgent(
 }
 
 export async function generateStoreReply(input: {
-  store: Store;
+  store: StoreRecord;
   conversationHistory: ConversationTurn[];
   userMessage: string;
 }): Promise<AgentReplyResult> {

@@ -6,7 +6,9 @@
 
 ## 1. Qué es este proyecto
 
-**Mostrador** es una plataforma **multi-tienda (SaaS)** de agentes conversacionales de **WhatsApp** especializados en **catálogo inteligente para tiendas**.
+**Mostrador** es una plataforma **multi-tienda (SaaS)** de agentes conversacionales de **WhatsApp** especializados en **catálogo inteligente para tiendas**. Soporta **almacenamiento dual automático** a través de `src/lib/db/index.ts`:
+- **SQLite (Prisma)** en local cuando no hay credenciales de Firebase.
+- **Cloud Firestore (`firebase-admin`)** en Vercel/producción en cuanto se configuran `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` y `FIREBASE_PRIVATE_KEY` (o `FIREBASE_SERVICE_ACCOUNT_JSON`).
 
 Cada tienda tiene su propio aislamiento en base de datos:
 - Catálogo independiente (`Product` + `ProductVariant` con SKU único por tienda, precio en centavos y stock en vivo).
@@ -58,6 +60,13 @@ scripts/
 src/
   types/mostrador.ts                    # Tipos compartidos en el cliente
   lib/
+    db/
+      types.ts                          # Tipos unificados, errores tipados e interfaz DatabaseRepository
+      seed-data.ts                      # Datos semilla compartidos (Calzado Sur y Café Origen)
+      firestore-client.ts               # Inicialización singleton firebase-admin y detección de entorno
+      firestore-repo.ts                 # Adaptador Cloud Firestore (auto-seed + idempotencia atómica wamid)
+      prisma-repo.ts                    # Adaptador SQLite vía Prisma
+      index.ts                          # getDb(): elige Firestore si está configurado o Prisma SQLite
     prisma.ts                           # Singleton de PrismaClient
     format.ts                           # formatPriceCents, slugify, normalizeText, generateVerifyToken
     client-format.ts                    # Formateadores seguros para componentes "use client"

@@ -1,3 +1,5 @@
+export type StorageBackend = "firestore" | "sqlite";
+
 export interface ProvidersConfigured {
   gemini: boolean;
   openai: boolean;

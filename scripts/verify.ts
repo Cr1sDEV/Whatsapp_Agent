@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { PrismaClient } from "@prisma/client";
+import { getDb } from "../src/lib/db";
 
 const BASE_URL = process.env.VERIFY_BASE_URL || "http://127.0.0.1:3000";
-const prisma = new PrismaClient();
+const db = getDb();
 
 function signBody(rawBody: string, secret: string): string {
   return `sha256=${crypto
@@ -234,10 +234,16 @@ async function main() {
   assert.equal(firstPostJson.processed, 1);
   assert.equal(firstPostJson.skippedDuplicates, 0);
 
-  const countAfterFirst = await prisma.message.count({
-    where: { storeId: storeAId, conversation: { customerPhone: testPhone } },
-  });
-  assert.equal(countAfterFirst, 2, "Debe persistir mensaje entrante + respuesta");
+  const afterFirst = await db.getConversationWithMessages(
+    storeAId,
+    testPhone,
+    "whatsapp",
+  );
+  assert.equal(
+    afterFirst.messages.length,
+    2,
+    "Debe persistir mensaje entrante + respuesta",
+  );
 
   // Reenvío duplicado con mismo wamid -> idempotencia
   const dupPostRes = await fetch(`${BASE_URL}/api/webhooks/whatsapp/calzado-sur`, {
@@ -256,11 +262,13 @@ async function main() {
   assert.equal(dupPostJson.processed, 0);
   assert.equal(dupPostJson.skippedDuplicates, 1);
 
-  const countAfterDup = await prisma.message.count({
-    where: { storeId: storeAId, conversation: { customerPhone: testPhone } },
-  });
+  const afterDup = await db.getConversationWithMessages(
+    storeAId,
+    testPhone,
+    "whatsapp",
+  );
   assert.equal(
-    countAfterDup,
+    afterDup.messages.length,
     2,
     "Un wamid duplicado no debe generar una segunda respuesta",
   );
@@ -278,17 +286,11 @@ async function main() {
   await fetch(`${BASE_URL}/api/stores/${storeAId}/simulator`, {
     method: "DELETE",
   });
-  await prisma.conversation.deleteMany({
-    where: { storeId: storeAId, customerPhone: testPhone },
-  });
+  await db.deleteConversationByPhone(storeAId, testPhone, "whatsapp");
   console.log("✔ 5. Limpieza completada. Todas las comprobaciones pasaron.");
 }
 
-main()
-  .catch((err) => {
-    console.error("✖ Error en verificación:", err);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+main().catch((err) => {
+  console.error("✖ Error en verificación:", err);
+  process.exit(1);
+});

@@ -1,36 +1,12 @@
 import { NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { getDb } from "@/lib/db";
+import { DuplicateSkuError, type ProductRecord } from "@/lib/db/types";
 import { createProductSchema } from "@/lib/validation";
 import { normalizeText } from "@/lib/format";
 
 type RouteContext = { params: Promise<{ storeId: string }> };
 
-function serializeProduct(
-  product: {
-    id: string;
-    storeId: string;
-    name: string;
-    category: string;
-    description: string;
-    basePriceCents: number;
-    imageUrl: string | null;
-    active: boolean;
-    createdAt: Date;
-    updatedAt: Date;
-    variants: Array<{
-      id: string;
-      productId: string;
-      storeId: string;
-      sku: string;
-      label: string;
-      attributesJson: string;
-      priceCents: number;
-      stock: number;
-      active: boolean;
-    }>;
-  },
-) {
+function serializeProduct(product: ProductRecord) {
   return {
     ...product,
     createdAt: product.createdAt.toISOString(),
@@ -58,10 +34,8 @@ function serializeProduct(
 export async function GET(request: Request, context: RouteContext) {
   try {
     const { storeId } = await context.params;
-    const store = await prisma.store.findUnique({
-      where: { id: storeId },
-      select: { id: true },
-    });
+    const db = getDb();
+    const store = await db.getStoreById(storeId);
     if (!store) {
       return NextResponse.json({ error: "Tienda no encontrada" }, { status: 404 });
     }
@@ -71,15 +45,7 @@ export async function GET(request: Request, context: RouteContext) {
     const category = normalizeText(url.searchParams.get("category") ?? "");
     const inStockParam = url.searchParams.get("inStock");
 
-    const products = await prisma.product.findMany({
-      where: { storeId },
-      include: {
-        variants: {
-          orderBy: [{ priceCents: "asc" }, { label: "asc" }],
-        },
-      },
-      orderBy: [{ category: "asc" }, { name: "asc" }],
-    });
+    const products = await db.listProducts(storeId);
 
     const filtered = products.filter((p) => {
       if (category && normalizeText(p.category) !== category) {
@@ -125,10 +91,8 @@ export async function GET(request: Request, context: RouteContext) {
 export async function POST(request: Request, context: RouteContext) {
   try {
     const { storeId } = await context.params;
-    const store = await prisma.store.findUnique({
-      where: { id: storeId },
-      select: { id: true },
-    });
+    const db = getDb();
+    const store = await db.getStoreById(storeId);
     if (!store) {
       return NextResponse.json({ error: "Tienda no encontrada" }, { status: 404 });
     }
@@ -158,34 +122,21 @@ export async function POST(request: Request, context: RouteContext) {
       );
     }
 
-    const created = await prisma.$transaction(async (tx) => {
-      return tx.product.create({
-        data: {
-          storeId,
-          name: d.name,
-          category: d.category,
-          description: d.description,
-          basePriceCents: d.basePriceCents,
-          imageUrl: d.imageUrl ?? null,
-          active: d.active,
-          variants: {
-            create: d.variants.map((v) => ({
-              storeId,
-              sku: v.sku.toUpperCase(),
-              label: v.label,
-              attributesJson: JSON.stringify(v.attributes ?? {}),
-              priceCents: v.priceCents,
-              stock: v.stock,
-              active: v.active,
-            })),
-          },
-        },
-        include: {
-          variants: {
-            orderBy: [{ priceCents: "asc" }, { label: "asc" }],
-          },
-        },
-      });
+    const created = await db.createProduct(storeId, {
+      name: d.name,
+      category: d.category,
+      description: d.description,
+      basePriceCents: d.basePriceCents,
+      imageUrl: d.imageUrl ?? null,
+      active: d.active,
+      variants: d.variants.map((v) => ({
+        sku: v.sku.toUpperCase(),
+        label: v.label,
+        attributesJson: JSON.stringify(v.attributes ?? {}),
+        priceCents: v.priceCents,
+        stock: v.stock,
+        active: v.active,
+      })),
     });
 
     return NextResponse.json(
@@ -193,14 +144,8 @@ export async function POST(request: Request, context: RouteContext) {
       { status: 201 },
     );
   } catch (err) {
-    if (
-      err instanceof Prisma.PrismaClientKnownRequestError &&
-      err.code === "P2002"
-    ) {
-      return NextResponse.json(
-        { error: "Ya existe una variante con ese SKU en esta tienda" },
-        { status: 409 },
-      );
+    if (err instanceof DuplicateSkuError) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
     }
     console.error(
       "[POST /api/stores/:id/products]",

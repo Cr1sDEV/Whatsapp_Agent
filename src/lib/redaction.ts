@@ -1,4 +1,4 @@
-import type { Store } from "@prisma/client";
+import type { StoreRecord, StoreWithCountRecord } from "@/lib/db/types";
 
 export interface PublicStoreDTO {
   id: string;
@@ -37,9 +37,14 @@ function maskToken(token: string | null): string | null {
   return `••••${tail}`;
 }
 
+function toIso(date: Date | string): string {
+  return date instanceof Date ? date.toISOString() : new Date(date).toISOString();
+}
+
 export function serializeStore(
-  store: Store & { _count?: { products: number; conversations: number } },
+  store: StoreRecord | StoreWithCountRecord,
 ): PublicStoreDTO {
+  const counts = "_count" in store ? store._count : undefined;
   return {
     id: store.id,
     name: store.name,
@@ -63,8 +68,8 @@ export function serializeStore(
     whatsappAccessTokenPreview: maskToken(store.whatsappAccessToken),
     hasWhatsappAppSecret: Boolean(store.whatsappAppSecret),
     active: store.active,
-    createdAt: store.createdAt.toISOString(),
-    updatedAt: store.updatedAt.toISOString(),
-    ...(store._count ? { _count: store._count } : {}),
+    createdAt: toIso(store.createdAt),
+    updatedAt: toIso(store.updatedAt),
+    ...(counts ? { _count: counts } : {}),
   };
 }

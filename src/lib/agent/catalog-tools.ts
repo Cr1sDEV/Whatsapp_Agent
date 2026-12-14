@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { getDb } from "@/lib/db";
 import { formatPriceCents, normalizeText } from "@/lib/format";
 
 export interface VariantDTO {
@@ -52,26 +52,12 @@ export async function searchCatalog(
   items: ProductCatalogItem[];
   totalMatched: number;
 }> {
-  const store = await prisma.store.findUnique({
-    where: { id: storeId },
-    select: { currency: true, locale: true },
-  });
+  const db = getDb();
+  const store = await db.getStoreById(storeId);
   const currency = store?.currency ?? "ARS";
   const locale = store?.locale ?? "es-AR";
 
-  const products = await prisma.product.findMany({
-    where: {
-      storeId,
-      active: true,
-    },
-    include: {
-      variants: {
-        where: { active: true },
-        orderBy: [{ priceCents: "asc" }, { label: "asc" }],
-      },
-    },
-    orderBy: [{ category: "asc" }, { name: "asc" }],
-  });
+  const products = await db.listProducts(storeId, { activeOnly: true });
 
   const normQuery = params.query ? normalizeText(params.query) : "";
   const queryTokens = normQuery
@@ -161,24 +147,14 @@ export async function getProductDetails(
   found: boolean;
   product?: ProductCatalogItem;
 }> {
-  const store = await prisma.store.findUnique({
-    where: { id: storeId },
-    select: { currency: true, locale: true },
-  });
+  const db = getDb();
+  const store = await db.getStoreById(storeId);
   const currency = store?.currency ?? "ARS";
   const locale = store?.locale ?? "es-AR";
   const needle = params.productIdOrSku.trim();
   const normNeedle = normalizeText(needle);
 
-  const products = await prisma.product.findMany({
-    where: { storeId, active: true },
-    include: {
-      variants: {
-        where: { active: true },
-        orderBy: [{ priceCents: "asc" }, { label: "asc" }],
-      },
-    },
-  });
+  const products = await db.listProducts(storeId, { activeOnly: true });
 
   const found = products.find(
     (p) =>
@@ -231,19 +207,12 @@ export async function listCategories(storeId: string): Promise<{
     maxPriceFormatted: string;
   }>;
 }> {
-  const store = await prisma.store.findUnique({
-    where: { id: storeId },
-    select: { currency: true, locale: true },
-  });
+  const db = getDb();
+  const store = await db.getStoreById(storeId);
   const currency = store?.currency ?? "ARS";
   const locale = store?.locale ?? "es-AR";
 
-  const products = await prisma.product.findMany({
-    where: { storeId, active: true },
-    include: {
-      variants: { where: { active: true } },
-    },
-  });
+  const products = await db.listProducts(storeId, { activeOnly: true });
 
   const map = new Map<
     string,
@@ -299,16 +268,15 @@ export async function getStoreInfo(storeId: string): Promise<{
   shippingInfo: string;
   paymentInfo: string;
 } | null> {
-  const store = await prisma.store.findUnique({
-    where: { id: storeId },
-    select: {
-      name: true,
-      description: true,
-      currency: true,
-      businessHours: true,
-      shippingInfo: true,
-      paymentInfo: true,
-    },
-  });
-  return store;
+  const db = getDb();
+  const store = await db.getStoreById(storeId);
+  if (!store) return null;
+  return {
+    name: store.name,
+    description: store.description,
+    currency: store.currency,
+    businessHours: store.businessHours,
+    shippingInfo: store.shippingInfo,
+    paymentInfo: store.paymentInfo,
+  };
 }

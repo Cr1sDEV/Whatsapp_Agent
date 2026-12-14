@@ -1,26 +1,18 @@
 import { NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { getDb } from "@/lib/db";
+import { DuplicateSlugError } from "@/lib/db/types";
 import { createStoreSchema } from "@/lib/validation";
 import { generateVerifyToken, slugify } from "@/lib/format";
 import { serializeStore } from "@/lib/redaction";
 
 export async function GET() {
   try {
-    const stores = await prisma.store.findMany({
-      include: {
-        _count: {
-          select: {
-            products: true,
-            conversations: true,
-          },
-        },
-      },
-      orderBy: { createdAt: "asc" },
-    });
+    const db = getDb();
+    const stores = await db.listStores();
 
     return NextResponse.json({
       stores: stores.map(serializeStore),
+      storageBackend: db.backend,
       providersConfigured: {
         gemini: Boolean(process.env.GEMINI_API_KEY?.trim()),
         openai: Boolean(process.env.OPENAI_API_KEY?.trim()),
@@ -54,56 +46,32 @@ export async function POST(request: Request) {
       );
     }
 
+    const db = getDb();
     const data = parsed.data;
     const baseSlug = data.slug || slugify(data.name) || "tienda";
-    let candidateSlug = baseSlug;
-    let suffix = 2;
+    const candidateSlug = data.slug
+      ? data.slug
+      : await db.findUniqueSlug(baseSlug);
 
-    while (
-      await prisma.store.findUnique({
-        where: { slug: candidateSlug },
-        select: { id: true },
-      })
-    ) {
-      candidateSlug = `${baseSlug}-${suffix++}`;
-    }
-
-    const store = await prisma.store.create({
-      data: {
-        name: data.name,
-        slug: candidateSlug,
-        description: data.description,
-        currency: data.currency,
-        locale: data.locale,
-        businessHours: data.businessHours,
-        shippingInfo: data.shippingInfo,
-        paymentInfo: data.paymentInfo,
-        tonePrompt: data.tonePrompt,
-        aiProvider: data.aiProvider,
-        aiModel: data.aiModel,
-        whatsappVerifyToken: generateVerifyToken(candidateSlug),
-        active: true,
-      },
-      include: {
-        _count: {
-          select: {
-            products: true,
-            conversations: true,
-          },
-        },
-      },
+    const store = await db.createStore({
+      name: data.name,
+      slug: candidateSlug,
+      description: data.description,
+      currency: data.currency,
+      locale: data.locale,
+      businessHours: data.businessHours,
+      shippingInfo: data.shippingInfo,
+      paymentInfo: data.paymentInfo,
+      tonePrompt: data.tonePrompt,
+      aiProvider: data.aiProvider,
+      aiModel: data.aiModel,
+      whatsappVerifyToken: generateVerifyToken(candidateSlug),
     });
 
     return NextResponse.json({ store: serializeStore(store) }, { status: 201 });
   } catch (err) {
-    if (
-      err instanceof Prisma.PrismaClientKnownRequestError &&
-      err.code === "P2002"
-    ) {
-      return NextResponse.json(
-        { error: "Ya existe una tienda con ese slug" },
-        { status: 409 },
-      );
+    if (err instanceof DuplicateSlugError) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
     }
     console.error("[POST /api/stores]", err instanceof Error ? err.message : err);
     return NextResponse.json(

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import OpenAI from "openai";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { getDb } from "@/lib/db";
 import {
   getEffectiveGeminiKey,
   getEffectiveOpenAiKey,
@@ -29,7 +29,7 @@ export async function POST(request: Request, context: RouteContext) {
   const startedAt = Date.now();
   try {
     const { storeId } = await context.params;
-    const store = await prisma.store.findUnique({ where: { id: storeId } });
+    const store = await getDb().getStoreById(storeId);
     if (!store) {
       return NextResponse.json({ error: "Tienda no encontrada" }, { status: 404 });
     }

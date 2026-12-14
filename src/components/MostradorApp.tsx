@@ -5,6 +5,7 @@ import { MessageSquare, Package, Settings, Webhook } from "lucide-react";
 import type {
   ProductItem,
   ProvidersConfigured,
+  StorageBackend,
   StoreItem,
 } from "@/types/mostrador";
 import { StoreRail } from "@/components/StoreRail";
@@ -18,6 +19,7 @@ import { StoreDialog } from "@/components/StoreDialog";
 interface MostradorAppProps {
   initialStores: StoreItem[];
   initialProducts: ProductItem[];
+  storageBackend: StorageBackend;
   providersConfigured: ProvidersConfigured;
 }
 
@@ -33,6 +35,7 @@ const TABS: Array<{ id: WorkspaceTab; label: string }> = [
 export function MostradorApp({
   initialStores,
   initialProducts,
+  storageBackend,
   providersConfigured,
 }: MostradorAppProps) {
   const [stores, setStores] = useState<StoreItem[]>(initialStores);
@@ -228,6 +231,7 @@ export function MostradorApp({
         <StoreRail
           stores={stores}
           activeStoreId={activeStoreId}
+          storageBackend={storageBackend}
           providersConfigured={providersConfigured}
           onSelectStore={(id) => {
             setActiveStoreId(id);

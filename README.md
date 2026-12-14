@@ -57,10 +57,19 @@ Abre `http://localhost:3000`. Verás dos tiendas de ejemplo precargadas (**Calza
 
 > **Nota sobre SQLite vs PostgreSQL:** en el plan gratuito de Render el disco local es efímero (si se reinicia el servicio, SQLite vuelve al seed inicial). Para persistencia permanente en Render o para desplegar en **Vercel**, conecta una base **PostgreSQL** en `DATABASE_URL` y cambia `provider = "postgresql"` en `prisma/schema.prisma`.
 
-### Opción 2: Vercel
-1. Conecta una base PostgreSQL (por ejemplo Neon o Supabase) y cambia `provider = "postgresql"` en `prisma/schema.prisma`.
-2. Importa este repositorio en [Vercel](https://vercel.com) y configura `DATABASE_URL` en las variables de entorno.
-3. Ejecuta `npx prisma db push` y `npm run db:seed` contra tu base de producción.
+### Opción 2: Vercel + Firebase Cloud Firestore (recomendado si ya tienes ambos)
+El proyecto detecta automáticamente si hay credenciales de Firebase configuradas:
+- **Sin variables de Firebase (local):** usa **SQLite** con Prisma.
+- **Con variables de Firebase (Vercel o local):** cambia automáticamente a **Cloud Firestore** (`firebase-admin`) y siembra las 2 tiendas iniciales si la base está vacía.
+
+1. En **Firebase Console** → tu proyecto → **Configuración del proyecto (engranaje) → Cuentas de servicio**, haz clic en **Generar nueva clave privada** (descarga un `.json`).
+2. Importa este repositorio en [Vercel](https://vercel.com) y en **Settings → Environment Variables** agrega estas 3 variables tomadas de ese JSON:
+   - `FIREBASE_PROJECT_ID` = `project_id`
+   - `FIREBASE_CLIENT_EMAIL` = `client_email`
+   - `FIREBASE_PRIVATE_KEY` = `private_key` (tal cual aparece, incluyendo `-----BEGIN PRIVATE KEY-----...`)
+   *(Alternativa: pega todo el JSON en una sola variable `FIREBASE_SERVICE_ACCOUNT_JSON`.)*
+3. *(Opcional)* Agrega `GEMINI_API_KEY` u `OPENAI_API_KEY`, o cárgala luego desde la pestaña **Configuración** de tu web desplegada.
+4. Haz **Redeploy** en Vercel; en el pie del panel izquierdo verás el indicador `Base: Cloud Firestore`.
 
 ---
 

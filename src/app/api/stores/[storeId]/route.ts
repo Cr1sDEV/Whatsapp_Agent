@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getDb } from "@/lib/db";
+import type { UpdateStoreInput } from "@/lib/db/types";
 import { updateStoreSchema } from "@/lib/validation";
 import { serializeStore } from "@/lib/redaction";
 
@@ -8,14 +9,7 @@ type RouteContext = { params: Promise<{ storeId: string }> };
 export async function GET(_request: Request, context: RouteContext) {
   try {
     const { storeId } = await context.params;
-    const store = await prisma.store.findUnique({
-      where: { id: storeId },
-      include: {
-        _count: {
-          select: { products: true, conversations: true },
-        },
-      },
-    });
+    const store = await getDb().getStoreById(storeId);
 
     if (!store) {
       return NextResponse.json({ error: "Tienda no encontrada" }, { status: 404 });
@@ -37,7 +31,8 @@ export async function GET(_request: Request, context: RouteContext) {
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     const { storeId } = await context.params;
-    const existing = await prisma.store.findUnique({ where: { id: storeId } });
+    const db = getDb();
+    const existing = await db.getStoreById(storeId);
     if (!existing) {
       return NextResponse.json({ error: "Tienda no encontrada" }, { status: 404 });
     }
@@ -59,7 +54,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     const d = parsed.data;
-    const updateData: Record<string, unknown> = {};
+    const updateData: UpdateStoreInput = {};
 
     if (d.name !== undefined) updateData.name = d.name;
     if (d.description !== undefined) updateData.description = d.description;
@@ -91,7 +86,11 @@ export async function PATCH(request: Request, context: RouteContext) {
       updateData.whatsappAppSecret = d.whatsappAppSecret;
     }
 
-    const aiKeysSharedUpdate: Record<string, string | null> = {};
+    const aiKeysSharedUpdate: {
+      geminiApiKey?: string | null;
+      openaiApiKey?: string | null;
+    } = {};
+
     if (d.clearGeminiApiKey) {
       updateData.geminiApiKey = null;
       aiKeysSharedUpdate.geminiApiKey = null;
@@ -108,24 +107,16 @@ export async function PATCH(request: Request, context: RouteContext) {
       aiKeysSharedUpdate.openaiApiKey = d.openaiApiKey;
     }
 
-    const updated = await prisma.store.update({
-      where: { id: storeId },
-      data: updateData,
-      include: {
-        _count: {
-          select: { products: true, conversations: true },
-        },
-      },
-    });
+    const updated = await db.updateStore(
+      storeId,
+      updateData,
+      d.applyAiKeysToAllStores && Object.keys(aiKeysSharedUpdate).length > 0
+        ? aiKeysSharedUpdate
+        : undefined,
+    );
 
-    if (
-      d.applyAiKeysToAllStores &&
-      Object.keys(aiKeysSharedUpdate).length > 0
-    ) {
-      await prisma.store.updateMany({
-        where: { id: { not: storeId } },
-        data: aiKeysSharedUpdate,
-      });
+    if (!updated) {
+      return NextResponse.json({ error: "Tienda no encontrada" }, { status: 404 });
     }
 
     return NextResponse.json({ store: serializeStore(updated) });
@@ -144,11 +135,9 @@ export async function PATCH(request: Request, context: RouteContext) {
 export async function DELETE(_request: Request, context: RouteContext) {
   try {
     const { storeId } = await context.params;
-    const deleted = await prisma.store.deleteMany({
-      where: { id: storeId },
-    });
+    const deleted = await getDb().deleteStore(storeId);
 
-    if (deleted.count === 0) {
+    if (!deleted) {
       return NextResponse.json({ error: "Tienda no encontrada" }, { status: 404 });
     }
 

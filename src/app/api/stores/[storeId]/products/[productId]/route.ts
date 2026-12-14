@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { getDb } from "@/lib/db";
+import { DuplicateSkuError } from "@/lib/db/types";
 import { updateProductSchema } from "@/lib/validation";
 
 type RouteContext = {
@@ -10,18 +10,6 @@ type RouteContext = {
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     const { storeId, productId } = await context.params;
-    const existing = await prisma.product.findFirst({
-      where: { id: productId, storeId },
-      include: { variants: true },
-    });
-
-    if (!existing) {
-      return NextResponse.json(
-        { error: "Producto no encontrado en esta tienda" },
-        { status: 404 },
-      );
-    }
-
     const body = await request.json().catch(() => null);
     if (!body) {
       return NextResponse.json({ error: "Cuerpo JSON inválido" }, { status: 400 });
@@ -49,47 +37,35 @@ export async function PATCH(request: Request, context: RouteContext) {
       }
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
-      if (d.variants) {
-        await tx.productVariant.deleteMany({
-          where: { productId: existing.id, storeId },
-        });
-      }
-
-      return tx.product.update({
-        where: { id: existing.id },
-        data: {
-          ...(d.name !== undefined ? { name: d.name } : {}),
-          ...(d.category !== undefined ? { category: d.category } : {}),
-          ...(d.description !== undefined ? { description: d.description } : {}),
-          ...(d.basePriceCents !== undefined
-            ? { basePriceCents: d.basePriceCents }
-            : {}),
-          ...(d.imageUrl !== undefined ? { imageUrl: d.imageUrl } : {}),
-          ...(d.active !== undefined ? { active: d.active } : {}),
-          ...(d.variants
-            ? {
-                variants: {
-                  create: d.variants.map((v) => ({
-                    storeId,
-                    sku: v.sku.toUpperCase(),
-                    label: v.label,
-                    attributesJson: JSON.stringify(v.attributes ?? {}),
-                    priceCents: v.priceCents,
-                    stock: v.stock,
-                    active: v.active,
-                  })),
-                },
-              }
-            : {}),
-        },
-        include: {
-          variants: {
-            orderBy: [{ priceCents: "asc" }, { label: "asc" }],
-          },
-        },
-      });
+    const updated = await getDb().updateProduct(storeId, productId, {
+      ...(d.name !== undefined ? { name: d.name } : {}),
+      ...(d.category !== undefined ? { category: d.category } : {}),
+      ...(d.description !== undefined ? { description: d.description } : {}),
+      ...(d.basePriceCents !== undefined
+        ? { basePriceCents: d.basePriceCents }
+        : {}),
+      ...(d.imageUrl !== undefined ? { imageUrl: d.imageUrl } : {}),
+      ...(d.active !== undefined ? { active: d.active } : {}),
+      ...(d.variants
+        ? {
+            variants: d.variants.map((v) => ({
+              sku: v.sku.toUpperCase(),
+              label: v.label,
+              attributesJson: JSON.stringify(v.attributes ?? {}),
+              priceCents: v.priceCents,
+              stock: v.stock,
+              active: v.active,
+            })),
+          }
+        : {}),
     });
+
+    if (!updated) {
+      return NextResponse.json(
+        { error: "Producto no encontrado en esta tienda" },
+        { status: 404 },
+      );
+    }
 
     return NextResponse.json({
       product: {
@@ -114,14 +90,8 @@ export async function PATCH(request: Request, context: RouteContext) {
       },
     });
   } catch (err) {
-    if (
-      err instanceof Prisma.PrismaClientKnownRequestError &&
-      err.code === "P2002"
-    ) {
-      return NextResponse.json(
-        { error: "Ya existe otra variante con ese SKU en esta tienda" },
-        { status: 409 },
-      );
+    if (err instanceof DuplicateSkuError) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
     }
     console.error(
       "[PATCH /api/stores/:id/products/:pid]",
@@ -137,11 +107,9 @@ export async function PATCH(request: Request, context: RouteContext) {
 export async function DELETE(_request: Request, context: RouteContext) {
   try {
     const { storeId, productId } = await context.params;
-    const deleted = await prisma.product.deleteMany({
-      where: { id: productId, storeId },
-    });
+    const deleted = await getDb().deleteProduct(storeId, productId);
 
-    if (deleted.count === 0) {
+    if (!deleted) {
       return NextResponse.json(
         { error: "Producto no encontrado en esta tienda" },
         { status: 404 },

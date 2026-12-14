@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { getDb } from "@/lib/db";
 import { serializeStore } from "@/lib/redaction";
 import { MostradorApp } from "@/components/MostradorApp";
 import type { ProductItem } from "@/types/mostrador";
@@ -6,31 +6,11 @@ import type { ProductItem } from "@/types/mostrador";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const stores = await prisma.store.findMany({
-    include: {
-      _count: {
-        select: {
-          products: true,
-          conversations: true,
-        },
-      },
-    },
-    orderBy: { createdAt: "asc" },
-  });
-
+  const db = getDb();
+  const stores = await db.listStores();
   const firstStore = stores[0] ?? null;
 
-  const rawProducts = firstStore
-    ? await prisma.product.findMany({
-        where: { storeId: firstStore.id },
-        include: {
-          variants: {
-            orderBy: [{ priceCents: "asc" }, { label: "asc" }],
-          },
-        },
-        orderBy: [{ category: "asc" }, { name: "asc" }],
-      })
-    : [];
+  const rawProducts = firstStore ? await db.listProducts(firstStore.id) : [];
 
   const initialProducts: ProductItem[] = rawProducts.map((p) => ({
     id: p.id,
@@ -66,6 +46,7 @@ export default async function HomePage() {
     <MostradorApp
       initialStores={stores.map(serializeStore)}
       initialProducts={initialProducts}
+      storageBackend={db.backend}
       providersConfigured={{
         gemini: Boolean(process.env.GEMINI_API_KEY?.trim()),
         openai: Boolean(process.env.OPENAI_API_KEY?.trim()),

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getDb } from "@/lib/db";
 import { generateStoreReply } from "@/lib/agent/engine";
 import {
   extractIncomingTextMessages,
@@ -13,10 +13,7 @@ type RouteContext = { params: Promise<{ storeSlug: string }> };
 export async function GET(request: Request, context: RouteContext) {
   try {
     const { storeSlug } = await context.params;
-    const store = await prisma.store.findUnique({
-      where: { slug: storeSlug },
-      select: { id: true, whatsappVerifyToken: true, active: true },
-    });
+    const store = await getDb().getStoreBySlug(storeSlug);
 
     if (!store || !store.active) {
       return new Response("Store not found", { status: 404 });
@@ -52,10 +49,8 @@ export async function POST(request: Request, context: RouteContext) {
   try {
     const { storeSlug } = await context.params;
     const rawBody = await request.text();
-
-    const store = await prisma.store.findUnique({
-      where: { slug: storeSlug },
-    });
+    const db = getDb();
+    const store = await db.getStoreBySlug(storeSlug);
 
     if (!store || !store.active) {
       return NextResponse.json({ error: "Tienda no encontrada" }, { status: 404 });
@@ -88,55 +83,32 @@ export async function POST(request: Request, context: RouteContext) {
     let skippedDuplicates = 0;
 
     for (const incoming of incomingMessages) {
-      // Idempotencia estricta por (storeId, externalMessageId / wamid)
-      const duplicate = await prisma.message.findUnique({
-        where: {
-          storeId_externalMessageId: {
-            storeId: store.id,
-            externalMessageId: incoming.wamid,
-          },
-        },
-        select: { id: true },
-      });
-
-      if (duplicate) {
+      // Idempotencia atómica por (storeId, wamid)
+      const claimed = await db.claimWhatsAppMessageId(store.id, incoming.wamid);
+      if (!claimed) {
         skippedDuplicates += 1;
         continue;
       }
 
-      const conversation = await prisma.conversation.upsert({
-        where: {
-          storeId_customerPhone_channel: {
-            storeId: store.id,
-            customerPhone: incoming.from,
-            channel: "whatsapp",
-          },
-        },
-        update: {
-          ...(incoming.contactName ? { customerName: incoming.contactName } : {}),
-        },
-        create: {
-          storeId: store.id,
-          customerPhone: incoming.from,
-          customerName: incoming.contactName ?? null,
-          channel: "whatsapp",
-        },
+      const conversation = await db.upsertConversation({
+        storeId: store.id,
+        customerPhone: incoming.from,
+        ...(incoming.contactName ? { customerName: incoming.contactName } : {}),
+        channel: "whatsapp",
       });
 
-      const history = await prisma.message.findMany({
-        where: { conversationId: conversation.id },
-        orderBy: { createdAt: "asc" },
-        take: 16,
-      });
+      const history = await db.listConversationMessages(
+        store.id,
+        conversation.id,
+        16,
+      );
 
-      await prisma.message.create({
-        data: {
-          conversationId: conversation.id,
-          storeId: store.id,
-          role: "user",
-          content: incoming.text,
-          externalMessageId: incoming.wamid,
-        },
+      await db.appendMessage({
+        storeId: store.id,
+        conversationId: conversation.id,
+        role: "user",
+        content: incoming.text,
+        externalMessageId: incoming.wamid,
       });
 
       const agentResult = await generateStoreReply({
@@ -148,15 +120,13 @@ export async function POST(request: Request, context: RouteContext) {
         userMessage: incoming.text,
       });
 
-      await prisma.message.create({
-        data: {
-          conversationId: conversation.id,
-          storeId: store.id,
-          role: "assistant",
-          content: agentResult.reply,
-          providerUsed: agentResult.providerUsed,
-          toolsUsedJson: JSON.stringify(agentResult.toolsUsed),
-        },
+      await db.appendMessage({
+        storeId: store.id,
+        conversationId: conversation.id,
+        role: "assistant",
+        content: agentResult.reply,
+        providerUsed: agentResult.providerUsed,
+        toolsUsedJson: JSON.stringify(agentResult.toolsUsed),
       });
 
       if (store.whatsappPhoneNumberId && store.whatsappAccessToken) {
