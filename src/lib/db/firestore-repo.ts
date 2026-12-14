@@ -160,9 +160,21 @@ async function ensureSeeded(): Promise<void> {
       const snap = await db.collection("stores").limit(1).get();
       if (!snap.empty) return;
 
+      const lockRef = db.collection("_meta").doc("initial_seed");
+      try {
+        await lockRef.create({ createdAt: new Date() });
+      } catch (err) {
+        const code =
+          err && typeof err === "object" && "code" in err
+            ? (err as { code: unknown }).code
+            : null;
+        if (code === 6 || code === "ALREADY_EXISTS") return;
+        throw err;
+      }
+
       for (const seedStore of INITIAL_SEED_STORES) {
         const now = new Date();
-        const storeRef = db.collection("stores").doc();
+        const storeRef = db.collection("stores").doc(`seed-${seedStore.slug}`);
         await storeRef.set({
           name: seedStore.name,
           slug: seedStore.slug,
@@ -186,8 +198,11 @@ async function ensureSeeded(): Promise<void> {
           updatedAt: now,
         });
 
-        for (const prod of seedStore.products) {
-          const prodRef = storeRef.collection("products").doc();
+        for (let idx = 0; idx < seedStore.products.length; idx++) {
+          const prod = seedStore.products[idx];
+          const prodRef = storeRef
+            .collection("products")
+            .doc(`seed-${seedStore.slug}-${idx}`);
           await prodRef.set({
             storeId: storeRef.id,
             name: prod.name,
